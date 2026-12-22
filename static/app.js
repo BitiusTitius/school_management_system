@@ -12,7 +12,6 @@ let cachedAdminGuardianLinks = [];
 let cachedAdminPlacements = [];
 let cachedAdminTeachings = [];
 let cachedAdminInvoices = [];
-let cachedAdminPayments = [];
 let cachedAdminSemesterGrades = [];
 let cachedTeacherGradebook = null;
 let cachedStudentAssessments = [];
@@ -569,7 +568,6 @@ async function loadUsers() {
     let allTeacherOpts = "";
     let studentOpts = "";
     let guardianOpts = "";
-    let allGuardianOpts = "";
     for (let i = 0; i < allUsers.length; i++) {
         const u = allUsers[i];
         const fullName = u.FirstName + " " + u.LastName;
@@ -582,7 +580,6 @@ async function loadUsers() {
         } else if (u.Role === "Student" && u.IsActive) {
             studentOpts += '<option value="' + escapeHtml(u.RoleNumber) + '">' + escapeHtml(fullName) + " (" + escapeHtml(u.RoleNumber) + ")</option>";
         } else if (u.Role === "Guardian") {
-            allGuardianOpts += '<option value="' + escapeHtml(u.RoleNumber) + '">' + escapeHtml(fullName) + " (" + escapeHtml(u.RoleNumber) + ")" + inactiveTag + "</option>";
             if (u.IsActive) {
                 guardianOpts += '<option value="' + escapeHtml(u.RoleNumber) + '">' + escapeHtml(fullName) + " (" + escapeHtml(u.RoleNumber) + ")</option>";
             }
@@ -597,7 +594,6 @@ async function loadUsers() {
     const linkGuardianSelect = document.getElementById("link-guardian-select");
     const placementStudentSelect = document.getElementById("placement-student-select");
     const paymentGuardianSelect = document.getElementById("payment-guardian-select");
-    const editPaymentGuardianSelect = document.getElementById("edit-payment-guardian-select");
 
     if (homeroomSelect) {
         homeroomSelect.innerHTML = teacherOpts;
@@ -622,9 +618,6 @@ async function loadUsers() {
     }
     if (paymentGuardianSelect) {
         paymentGuardianSelect.innerHTML = guardianOpts;
-    }
-    if (editPaymentGuardianSelect) {
-        editPaymentGuardianSelect.innerHTML = allGuardianOpts;
     }
 
     // Render filtered users table
@@ -821,7 +814,6 @@ async function loadTuition() {
     const invoices = res.data.invoices || [];
     const payments = res.data.payments || [];
     cachedAdminInvoices = invoices;
-    cachedAdminPayments = payments;
 
     const invBody = document.getElementById("admin-tuition-body");
     const payBody = document.getElementById("admin-payments-body");
@@ -869,14 +861,10 @@ async function loadTuition() {
         payHtml += "<td>" + escapeHtml(p.GuardianName) + "</td>";
         payHtml += "<td>" + escapeHtml(p.Method || "-") + "</td>";
         payHtml += "<td><strong>$" + Number(p.AmountPaid).toFixed(2) + "</strong></td>";
-        payHtml += '<td class="inline-controls">';
-        payHtml += '<button type="button" class="btn btn-secondary btn-sm" data-action="edit-payment" data-id="' + p.PaymentID + '">Edit</button>';
-        payHtml += '<button type="button" class="btn btn-danger btn-sm" data-action="delete-payment" data-id="' + p.PaymentID + '">Delete</button>';
-        payHtml += "</td>";
         payHtml += "</tr>";
     }
     if (payBody) {
-        payBody.innerHTML = payHtml || '<tr><td colspan="7" class="muted-text">No payments recorded yet.</td></tr>';
+        payBody.innerHTML = payHtml || '<tr><td colspan="6" class="muted-text">No payments recorded yet.</td></tr>';
     }
 }
 
@@ -1494,40 +1482,6 @@ function initAdminDashboard() {
         });
     }
 
-    // Form: Edit Payment
-    const editPaymentForm = document.getElementById("edit-payment-form");
-    if (editPaymentForm) {
-        editPaymentForm.addEventListener("submit", async function(event) {
-            event.preventDefault();
-            const paymentId = document.getElementById("edit-payment-id").value.trim();
-            if (!paymentId) {
-                showToast("Please click Edit on a payment row first.", "error");
-                return;
-            }
-            const res = await apiRequest("/api/payments/" + encodeURIComponent(paymentId), "PUT", {
-                guardian_id: document.getElementById("edit-payment-guardian-select").value,
-                amount_paid: document.getElementById("edit-payment-amount").value,
-                method: document.getElementById("edit-payment-method").value,
-                date_paid: document.getElementById("edit-payment-date").value
-            });
-            if (res) {
-                editPaymentForm.reset();
-                document.getElementById("edit-payment-id").value = "";
-                document.getElementById("edit-payment-hint").textContent = "Click \"Edit\" on a payment below to adjust guardian, amount, method, or date.";
-                await loadTuition();
-                await loadAdminOverview();
-            }
-        });
-    }
-    const cancelEditPaymentBtn = document.getElementById("cancel-edit-payment-btn");
-    if (cancelEditPaymentBtn && editPaymentForm) {
-        cancelEditPaymentBtn.addEventListener("click", function() {
-            editPaymentForm.reset();
-            document.getElementById("edit-payment-id").value = "";
-            document.getElementById("edit-payment-hint").textContent = "Click \"Edit\" on a payment below to adjust guardian, amount, method, or date.";
-        });
-    }
-
     // Admin Attendance Controls
     const adminAttLoadBtn = document.getElementById("admin-att-load-btn");
     if (adminAttLoadBtn) {
@@ -1812,31 +1766,6 @@ function initAdminDashboard() {
                     document.getElementById("edit-tuition-form").reset();
                     document.getElementById("edit-tuition-id").value = "";
                     document.getElementById("edit-tuition-hint").textContent = "Click \"Edit\" on an invoice below to modify its period, amount, or due date.";
-                }
-                await loadTuition();
-                await loadAdminOverview();
-            }
-        } else if (action === "edit-payment") {
-            for (let i = 0; i < cachedAdminPayments.length; i++) {
-                if (String(cachedAdminPayments[i].PaymentID) === String(id)) {
-                    const p = cachedAdminPayments[i];
-                    document.getElementById("edit-payment-id").value = p.PaymentID;
-                    document.getElementById("edit-payment-guardian-select").value = p.GuardianID;
-                    document.getElementById("edit-payment-amount").value = p.AmountPaid;
-                    document.getElementById("edit-payment-method").value = p.Method || "Bank Transfer";
-                    document.getElementById("edit-payment-date").value = p.DatePaid;
-                    document.getElementById("edit-payment-hint").textContent =
-                        "Editing payment #" + p.PaymentID + " (" + p.StudentName + " - " + p.BillingPeriod + ")";
-                    break;
-                }
-            }
-        } else if (action === "delete-payment") {
-            const res = await apiRequest("/api/payments/" + encodeURIComponent(id), "DELETE");
-            if (res) {
-                if (document.getElementById("edit-payment-id").value === String(id)) {
-                    document.getElementById("edit-payment-form").reset();
-                    document.getElementById("edit-payment-id").value = "";
-                    document.getElementById("edit-payment-hint").textContent = "Click \"Edit\" on a payment below to adjust guardian, amount, method, or date.";
                 }
                 await loadTuition();
                 await loadAdminOverview();
